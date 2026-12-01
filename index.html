@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>飯局月曆</title>
+<style>
+:root{--bg:#faf8f4;--card:#fff;--tx:#2a2622;--mu:#8a8178;--bd:#e6e0d6;--ac:#d9622b;--ok:#2f9e5b;--okbg:#e3f5ea;--no:#b8453a;--hl:#fff3c4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1b19;--card:#292623;--tx:#efe9e1;--mu:#a0968b;--bd:#3d3833;--ac:#f08a52;--ok:#5cc88a;--okbg:#1e3a2a;--no:#e0776b;--hl:#4a4020;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d1b19;--card:#292623;--tx:#efe9e1;--mu:#a0968b;--bd:#3d3833;--ac:#f08a52;--ok:#5cc88a;--okbg:#1e3a2a;--no:#e0776b;--hl:#4a4020;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.w{max-width:880px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:0}button,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}button.s{padding:3px 8px;font-size:13px}
+button.on-ok{background:var(--ok);color:#fff;border-color:var(--ok)}button.on-no{background:var(--no);color:#fff;border-color:var(--no)}
+input[type=text],input[type=password]{width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--card)}
+.bar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dow{text-align:center;color:var(--mu);font-size:12px}
+.cell{min-height:68px;border:1px solid var(--bd);border-radius:8px;background:var(--card);padding:3px;cursor:pointer;overflow:hidden}
+.cell.past{opacity:.5}.cell.today{outline:2px solid var(--ac)}.cell.all{background:var(--okbg);border-color:var(--ok)}.cell.best{background:var(--hl)}
+.cell .n{font-size:12px;color:var(--mu)}.dots{display:flex;flex-wrap:wrap;gap:2px}
+.av{width:18px;height:18px;border-radius:50%;background-size:cover;background-position:center;color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;position:relative;flex:none}
+.av.big{width:36px;height:36px;font-size:15px}
+.av i{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;font-size:7px;font-style:normal;display:flex;align-items:center;justify-content:center;background:var(--ok);color:#fff;border:1px solid var(--card)}
+.av i.no{background:var(--no)}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;z-index:9}
+.modal{background:var(--card);border-radius:14px;padding:16px;max-width:520px;width:100%;max-height:88vh;overflow:auto}
+.ur{border-top:1px solid var(--bd);padding:8px 0}.mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.no{color:var(--no)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--bd);padding:4px;text-align:left}
+</style></head><body><div class="w" id="app">載入中…</div>
+<script>
+const $app=document.getElementById('app');
+function h(t,p,...c){const e=document.createElement(t);for(const k in(p||{})){if(k==='style')e.style.cssText=p[k];else if(k.startsWith('on'))e[k]=p[k];else if(k==='class')e.className=p[k];else e.setAttribute(k,p[k])}
+for(const x of c.flat())if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x));return e}
+const hex=s=>Array.from(new TextEncoder().encode(s.toLowerCase())).map(b=>b.toString(16).padStart(2,'0')).join('');
+const DB_URL=''; // ← 把 Firebase Realtime Database 網址貼在這兩個引號之間（留空＝只存在本機的測試模式）
+let me=null,accts={},ents={},off=0,modal=null,ready={a:true,e:true},seeded=false,tree={},loaded=false;
+const REMOTE=DB_URL.trim().replace(/\/+$/,'');
+function setAt(path,data){const ks=path.split('/').filter(Boolean);if(!ks.length){tree=data||{};return}let o=tree;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}const k=ks[ks.length-1];if(data===null||data===undefined)delete o[k];else o[k]=data}
+function derive(){accts=tree.accounts||{};ents=tree.entries||{}}
+function saveLocal(){if(!REMOTE)try{localStorage.setItem('fc_tree',JSON.stringify(tree))}catch(e){}}
+async function put(path,data){setAt(path,data);derive();saveLocal();render();if(REMOTE){try{await fetch(REMOTE+'/'+path+'.json',data==null?{method:'DELETE'}:{method:'PUT',body:JSON.stringify(data)})}catch(e){alert('網絡錯誤，請稍後再試')}}}
+const pad=n=>String(n).padStart(2,'0');
+function base(){const d=new Date();return{y:d.getFullYear(),m:d.getMonth(),d:d.getDate()}}
+function view(){const b=base();const t=new Date(b.y,b.m+off,1);return{y:t.getFullYear(),m:t.getMonth(),ym:t.getFullYear()+'-'+pad(t.getMonth()+1)}}
+const isAdmin=()=>me&&accts[me]&&accts[me].admin;
+function avatar(u,big,st){const a=h('span',{class:'av'+(big?' big':''),style:'background-color:'+(u.color||'#888')+(u.avatar?';background-image:url('+u.avatar+')':''),title:u.name},u.avatar?'':(u.name||'?')[0]);
+if(st)a.append(h('i',{class:st==='busy'?'no':''},st==='busy'?'✕':'✓'));return a}
+function dayEnts(ym,d){const o={};for(const id in ents){const e=ents[id];if(e.ym===ym&&e.d===d)o[e.uid]=e}return o}
+
+function render(){
+ if(!ready.a||!ready.e){$app.textContent='載入中…';return}
+ if(!me||!accts[me]){me=null;return renderLogin()}
+ const v=view(),b=base(),cur=accts[me];
+ const title=`${v.y} 年 ${v.m+1} 月`;
+ const bar=h('div',{class:'bar'},h('div',{class:'row'},avatar(cur,true),h('div',{},h('b',{},cur.name),cur.admin?h('span',{class:'mu'},' （管理員）'):'')),
+  h('div',{class:'row'},h('button',{class:'s',onclick:()=>{modal={t:'profile'};render()}},'個人設定'),
+   cur.admin?h('button',{class:'s',onclick:()=>{modal={t:'admin'};render()}},'用戶管理'):null,
+   h('button',{class:'s',onclick:()=>{try{localStorage.removeItem('fc_me')}catch(e){}me=null;render()}},'登出')));
+ const nav=h('div',{class:'bar'},h('button',{onclick:()=>{if(off>-6){off--;render()}},disabled:off<=-6?'':null},'‹ 上月'),
+  h('div',{class:'row'},h('h1',{},title),off!==0?h('button',{class:'s',onclick:()=>{off=0;render()}},'今月'):null,h('button',{class:'s',onclick:refresh},'↻ 刷新')),
+  h('button',{onclick:()=>{if(off<6){off++;render()}}},'下月 ›'));
+ const dim=new Date(v.y,v.m+1,0).getDate(),first=new Date(v.y,v.m,1).getDay();
+ // summary
+ const part=Object.keys(accts).filter(u=>Object.values(ents).some(e=>e.ym===v.ym&&e.uid===u));
+ const isPast=d=>off<0||(off===0&&d<b.d);
+ const stat=[];for(let d=1;d<=dim;d++){if(isPast(d))continue;const de=dayEnts(v.ym,d);const free=part.filter(u=>de[u]&&de[u].s==='free');stat.push({d,free,out:part.filter(u=>!free.includes(u)),de})}
+ let all=part.length?stat.filter(x=>x.free.length===part.length):[];let best=[];
+ if(part.length&&!all.length){const mx=Math.max(0,...stat.map(x=>x.free.length));if(mx>0)best=stat.filter(x=>x.free.length===mx)}
+ const mark=new Set((all.length?all:best).map(x=>x.d));
+ const sum=h('div',{class:'card'},h('b',{},'📊 聚會總結'),h('div',{class:'mu'},part.length?`本月有填寫的人（${part.length}）：`+part.map(u=>accts[u].name).join('、'):'本月還沒有人填寫'));
+ if(all.length)sum.append(h('div',{},h('span',{class:'ok'},'✅ 所有人都有空：'),all.map(x=>`${v.m+1}/${x.d}`).join('、')));
+ else if(best.length){sum.append(h('div',{},h('span',{class:'no'},'沒有全員有空的日子。'),`最多人有空（${best[0].free.length}/${part.length} 人）：`));
+  best.forEach(x=>sum.append(h('div',{class:'mu'},`${v.m+1}/${x.d}　無法出席：`,x.out.map(u=>accts[u].name+(x.de[u]?'':'（未填）')).join('、'))))}
+ else if(part.length)sum.append(h('div',{class:'mu'},'目前沒有任何有空的日子'));
+ const g=h('div',{class:'grid'},['日','一','二','三','四','五','六'].map(x=>h('div',{class:'dow'},x)));
+ for(let i=0;i<first;i++)g.append(h('div'));
+ for(let d=1;d<=dim;d++){const de=dayEnts(v.ym,d);const cls=['cell'];if(isPast(d))cls.push('past');if(off===0&&d===b.d)cls.push('today');if(mark.has(d))cls.push(all.length?'all':'best');
+  const us=Object.keys(de).filter(u=>accts[u]&&de[u].s);const dots=h('div',{class:'dots'},us.slice(0,8).map(u=>avatar(accts[u],false,de[u].s)),us.length>8?h('span',{class:'mu'},'+'+(us.length-8)):null);
+  g.append(h('div',{class:cls.join(' '),onclick:()=>{modal={t:'day',d};render()}},h('div',{class:'n'},d),dots))}
+ $app.replaceChildren(bar,nav,sum,g,h('div',{class:'mu',style:'margin-top:8px'},'✓ 有空　✕ 沒空　綠底＝全員有空　黃底＝最多人有空。點擊日期查看／編輯。'+(REMOTE?'':'　⚠ 本機測試模式：資料只存在此裝置，尚未連接 Firebase。')));
+ if(modal)$app.append(modal.t==='day'?dayModal(v):modal.t==='profile'?profileModal():adminModal());
+}
+async function refresh(){if(REMOTE){try{const r=await fetch(REMOTE+'/.json');tree=(await r.json())||{};derive()}catch(e){}}render()}
+function close(){modal=null;render()}
+function wrap(...c){return h('div',{class:'mask',onclick:e=>{if(e.target.classList.contains('mask'))close()}},h('div',{class:'modal'},...c))}
+
+function dayModal(v){
+ const d=modal.d,de=dayEnts(v.ym,d);const box=[h('div',{class:'bar'},h('b',{},`${v.y}/${v.m+1}/${d}`),h('button',{class:'s',onclick:close},'關閉'))];
+ const ids=Object.keys(accts).sort((a,b)=>(a===me?-1:b===me?1:0));
+ ids.forEach(u=>{const a=accts[u],e=de[u],can=u===me||isAdmin();
+  const row=h('div',{class:'ur'},h('div',{class:'row'},avatar(a),h('b',{},a.name),e&&e.s?h('span',{class:e.s==='free'?'ok':'no'},e.s==='free'?'有空':'沒空'):h('span',{class:'mu'},'未填'),!can?h('span',{class:'mu'},e&&e.n?'　'+e.n:''):null));
+  if(can){let s=e&&e.s||'';const inp=h('input',{type:'text',placeholder:'備註（選填）',maxlength:'80'});inp.value=e&&e.n||'';
+   const bf=h('button',{class:'s',onclick:()=>{s='free';sync()}},'有空'),bb=h('button',{class:'s',onclick:()=>{s='busy';sync()}},'沒空');
+   const sync=()=>{bf.className='s'+(s==='free'?' on-ok':'');bb.className='s'+(s==='busy'?' on-no':'')};sync();
+   const id=`${v.ym}_${d}_${u}`;
+   row.append(h('div',{class:'row',style:'margin-top:6px'},bf,bb,h('button',{class:'s p',onclick:async()=>{if(!s&&!inp.value.trim())return;await put('entries/'+id,{ym:v.ym,d,uid:u,s,n:inp.value.trim()});close()}},'完成'),e?h('button',{class:'s',onclick:async()=>{await put('entries/'+id,null);close()}},'清除'):null),h('div',{style:'margin-top:6px'},inp))}
+  box.push(row)});
+ return wrap(...box)}
+
+function profileModal(){
+ const a={...accts[me]};const col=h('input',{type:'color',value:a.color||'#d9622b'});const pw=h('input',{type:'password',placeholder:'新密碼（不改請留空）'});
+ const name=h('input',{type:'text',value:a.name,maxlength:'16'});const prev=h('div',{},avatar(a,true));
+ const file=h('input',{type:'file',accept:'image/*',onchange:()=>{const f=file.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=72;const x=c.getContext('2d'),s=Math.min(im.width,im.height);x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,72,72);a.avatar=c.toDataURL('image/jpeg',.8);prev.replaceChildren(avatar(a,true))};im.src=r.result};r.readAsDataURL(f)}});
+ return wrap(h('div',{class:'bar'},h('b',{},'個人設定'),h('button',{class:'s',onclick:close},'關閉')),
+  h('div',{class:'row'},prev,h('div',{},file,h('button',{class:'s',onclick:()=>{delete a.avatar;a.avatar='';prev.replaceChildren(avatar(a,true))}},'移除頭像'))),
+  h('p',{class:'mu'},'暱稱'),name,h('p',{class:'mu'},'代表顏色'),col,h('p',{class:'mu'},'修改密碼'),pw,
+  h('p',{},h('button',{class:'p',onclick:async()=>{const n={...accts[me],name:name.value.trim()||accts[me].name,color:col.value,avatar:a.avatar||''};if(pw.value)n.pw=pw.value;await put('accounts/'+me,n);close()}},'儲存')))}
+
+function adminModal(){
+ const t=h('table',{},h('tr',{},h('th',{},'暱稱'),h('th',{},'密碼'),h('th',{})));
+ Object.keys(accts).forEach(u=>{const a=accts[u];t.append(h('tr',{},h('td',{},a.name),h('td',{},a.pw),h('td',{},a.admin?'':h('button',{class:'s',onclick:async()=>{if(!confirm('刪除用戶 '+a.name+' 及其全部記錄？'))return;for(const id in ents)if(ents[id].uid===u)await put('entries/'+id,null);await put('accounts/'+u,null);render()}},'刪除'))))});
+ return wrap(h('div',{class:'bar'},h('b',{},'用戶管理（最新帳號／密碼）'),h('button',{class:'s',onclick:close},'關閉')),t)}
+
+function renderLogin(){
+ const n=h('input',{type:'text',placeholder:'暱稱',maxlength:'16'}),p=h('input',{type:'password',placeholder:'密碼'}),msg=h('div',{class:'no'});
+ const go=async reg=>{const nick=n.value.trim(),pw=p.value;if(!nick||!pw){msg.textContent='請輸入暱稱和密碼';return}
+  const id=hex(nick),a=accts[id];
+  if(reg){if(a){msg.textContent='此暱稱已被使用';return}await put('accounts/'+id,{name:nick,pw,color:'#'+Math.floor(Math.random()*0x888888+0x444444).toString(16),avatar:'',admin:false})}
+  else if(!a||a.pw!==pw){msg.textContent='暱稱或密碼錯誤';return}
+  me=id;try{localStorage.setItem('fc_me',id)}catch(e){}render()};
+ p.onkeydown=e=>{if(e.key==='Enter')go(false)};
+ $app.replaceChildren(h('div',{class:'card',style:'max-width:360px;margin:60px auto'},h('h1',{},'🍽️ 飯局月曆'),h('p',{class:'mu'},'登入後標記哪天有空，一起找出聚餐日。'),n,h('div',{style:'height:8px'}),p,h('div',{style:'height:8px'}),msg,h('div',{class:'row',style:'margin-top:8px'},h('button',{class:'p',onclick:()=>go(false)},'登入'),h('button',{onclick:()=>go(true)},'註冊新帳號'))))}
+
+(function(){
+ try{me=localStorage.getItem('fc_me')}catch(e){}
+ function seedAdmin(){if(!accts[hex('admin')]&&!seeded){seeded=true;put('accounts/'+hex('admin'),{name:'admin',pw:'000001',color:'#d9622b',avatar:'',admin:true})}}
+ if(!REMOTE){try{tree=JSON.parse(localStorage.getItem('fc_tree'))||{}}catch(e){tree={}}
+  derive();loaded=true;seedAdmin();render();
+  addEventListener('storage',()=>{try{tree=JSON.parse(localStorage.getItem('fc_tree'))||{};derive();if(!modal)render()}catch(e){}})}
+ else{
+  $app.textContent='連線中…';
+  const es=new EventSource(REMOTE+'/.json');
+  const onEv=m=>{let d;try{d=JSON.parse(m.data)}catch(e){return}
+   if(m.type==='put')setAt(d.path,d.data);else for(const k in d.data)setAt(d.path.replace(/\/$/,'')+'/'+k,d.data[k]);
+   derive();if(!loaded){loaded=true;seedAdmin()}if(!modal)render()};
+  es.addEventListener('put',onEv);es.addEventListener('patch',onEv);
+  es.onerror=()=>{if(!loaded)$app.textContent='連線中…若一直停在此畫面，請檢查 DB_URL 與資料庫規則。'};
+ }
+ let lastYm=view().ym;setInterval(()=>{if(view().ym!==lastYm){lastYm=view().ym;if(!modal)render()}},60000);
+})();
+</script></body></html>
