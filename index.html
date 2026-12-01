@@ -36,7 +36,7 @@ const $app=document.getElementById('app');
 function h(t,p,...c){const e=document.createElement(t);for(const k in(p||{})){if(k==='style')e.style.cssText=p[k];else if(k.startsWith('on'))e[k]=p[k];else if(k==='class')e.className=p[k];else e.setAttribute(k,p[k])}
 for(const x of c.flat())if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x));return e}
 const hex=s=>Array.from(new TextEncoder().encode(s.toLowerCase())).map(b=>b.toString(16).padStart(2,'0')).join('');
-const DB_URL=''; // ← 把 Firebase Realtime Database 網址貼在這兩個引號之間（留空＝只存在本機的測試模式）
+const DB_URL='https://gathering-e3e5c-default-rtdb.firebaseio.com/'; // ← 把 Firebase Realtime Database 網址貼在這兩個引號之間（留空＝只存在本機的測試模式）
 let me=null,accts={},ents={},off=0,modal=null,ready={a:true,e:true},seeded=false,tree={},loaded=false;
 const REMOTE=DB_URL.trim().replace(/\/+$/,'');
 function setAt(path,data){const ks=path.split('/').filter(Boolean);if(!ks.length){tree=data||{};return}let o=tree;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}const k=ks[ks.length-1];if(data===null||data===undefined)delete o[k];else o[k]=data}
