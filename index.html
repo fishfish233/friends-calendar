@@ -20,7 +20,7 @@ input[type=text],input[type=password]{width:100%;padding:8px 10px;border:1px sol
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .dow{text-align:center;color:var(--mu);font-size:12px}
 .cell{min-height:68px;border:1px solid var(--bd);border-radius:8px;background:var(--card);padding:3px;cursor:pointer;overflow:hidden}
-.cell.sel{box-shadow:inset 0 0 0 3px var(--ac)}.cell.past{opacity:.5}.cell.today{outline:2px solid var(--ac)}.cell.all{background:var(--okbg);border-color:var(--ok)}.cell.best{background:var(--hl)}
+.cell.may{background:var(--hl);border:1px dashed #c98a00}.cell.sel{box-shadow:inset 0 0 0 3px var(--ac)}.cell.past{opacity:.5}.cell.today{outline:2px solid var(--ac)}.cell.all{background:var(--okbg);border-color:var(--ok)}.cell.best{background:var(--hl)}
 .cell .n{font-size:12px;color:var(--mu)}.dots{display:flex;flex-wrap:wrap;gap:2px}
 .av{width:18px;height:18px;border-radius:50%;background-size:cover;background-position:center;color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;position:relative;flex:none}
 .av.big{width:36px;height:36px;font-size:15px}
@@ -36,14 +36,14 @@ const $app=document.getElementById('app');
 function h(t,p,...c){const e=document.createElement(t);for(const k in(p||{})){if(k==='style')e.style.cssText=p[k];else if(k.startsWith('on'))e[k]=p[k];else if(k==='class')e.className=p[k];else e.setAttribute(k,p[k])}
 for(const x of c.flat())if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(x));return e}
 const hex=s=>Array.from(new TextEncoder().encode(s.toLowerCase())).map(b=>b.toString(16).padStart(2,'0')).join('');
-const DB_URL='https://gathering-e3e5c-default-rtdb.firebaseio.com/'; // ← 把 Firebase Realtime Database 網址貼在這兩個引號之間（留空＝只存在本機的測試模式）
+const DB_URL=''; // ← 把 Firebase Realtime Database 網址貼在這兩個引號之間（留空＝只存在本機的測試模式）
 let me=null,accts={},ents={},off=0,modal=null,ready={a:true,e:true},seeded=false,tree={},loaded=false;
 const REMOTE=DB_URL.trim().replace(/\/+$/,'');
 let sel=null,selYm='',selU=null;
 async function applySel(x){const u=selU||me,v=view();for(const d of [...sel]){const id=`${v.ym}_${d}_${u}`,e=ents[id];if(x==null){if(e)await put('entries/'+id,null)}else await put('entries/'+id,{ym:v.ym,d,uid:u,s:x,n:e&&e.n||''})}sel=new Set();render()}
 function setAt(path,data){const ks=path.split('/').filter(Boolean);if(!ks.length){tree=data||{};return}let o=tree;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}const k=ks[ks.length-1];if(data===null||data===undefined)delete o[k];else o[k]=data}
 const SMART=true; // true＝只標過「有空」的人，空白日視為沒空；false＝所有空白日一律視為有空
-function stOf(u,ym,e){if(e&&e.s)return e.s;if(!SMART)return 'free';let f=0,b=0;for(const id in ents){const x=ents[id];if(x.uid===u&&x.ym===ym&&x.s){if(x.s==='free')f++;else b++}}return f>0&&b===0?'busy':'free'}
+function stOf(u,ym,e){if(e&&e.s)return e.s;if(!SMART)return 'free';let f=0,b=0;for(const id in ents){const x=ents[id];if(x.uid===u&&x.ym===ym&&x.s){if(x.s==='free')f++;else b++}}return f>0&&b===0?'busy':(f>0&&b>0?'maybe':'free')}
 function derive(){accts=tree.accounts||{};ents=tree.entries||{}}
 function saveLocal(){if(!REMOTE)try{localStorage.setItem('fc_tree',JSON.stringify(tree))}catch(e){}}
 async function put(path,data){setAt(path,data);derive();saveLocal();render();if(REMOTE){try{await fetch(REMOTE+'/'+path+'.json',data==null?{method:'DELETE'}:{method:'PUT',body:JSON.stringify(data)})}catch(e){alert('網絡錯誤，請稍後再試')}}}
@@ -72,24 +72,24 @@ function render(){
  // summary
  const part=Object.keys(accts);
  const isPast=d=>off<0||(off===0&&d<b.d);
- const stat=[];for(let d=1;d<=dim;d++){if(isPast(d))continue;const de=dayEnts(v.ym,d);const free=part.filter(u=>stOf(u,v.ym,de[u])==='free');stat.push({d,free,out:part.filter(u=>!free.includes(u)),de})}
- let all=part.length?stat.filter(x=>x.free.length===part.length):[];let best=[];
- if(part.length&&!all.length){const mx=Math.max(0,...stat.map(x=>x.free.length));if(mx>0)best=stat.filter(x=>x.free.length===mx)}
- const mark=new Set((all.length?all:best).map(x=>x.d));
+ const stat=[];for(let d=1;d<=dim;d++){if(isPast(d))continue;const de=dayEnts(v.ym,d);const S=u=>stOf(u,v.ym,de[u]);stat.push({d,de,free:part.filter(u=>S(u)==='free'),maybe:part.filter(u=>S(u)==='maybe'),out:part.filter(u=>S(u)==='busy')})}
+ const all=part.length?stat.filter(x=>!x.out.length&&!x.maybe.length):[],may=part.length?stat.filter(x=>!x.out.length&&x.maybe.length):[];let best=[];
+ if(part.length&&!all.length&&!may.length){const sc=x=>x.free.length+x.maybe.length,mx=Math.max(0,...stat.map(sc));if(mx>0){const top=stat.filter(x=>sc(x)===mx),mf=Math.max(...top.map(x=>x.free.length));best=top.filter(x=>x.free.length===mf)}}
+ const nm=u=>accts[u].name,dl=x=>`${v.m+1}/${x.d}`;
  const sum=h('div',{class:'card'},h('b',{},'📊 聚會總結'),h('div',{class:'mu'},part.length?`參與者（${part.length}）：`+part.map(u=>accts[u].name).join('、')+'（未標記的日子預設為有空）':'還沒有用戶'));
- if(all.length)sum.append(h('div',{},h('span',{class:'ok'},'✅ 所有人都有空：'),all.map(x=>`${v.m+1}/${x.d}`).join('、')));
- else if(best.length){sum.append(h('div',{},h('span',{class:'no'},'沒有全員有空的日子。'),`最多人有空（${best[0].free.length}/${part.length} 人）：`));
-  best.forEach(x=>sum.append(h('div',{class:'mu'},`${v.m+1}/${x.d}　無法出席：`,x.out.map(u=>accts[u].name+(x.de[u]&&x.de[u].s?'':'（未填，視為沒空）')).join('、'))))}
- else if(part.length)sum.append(h('div',{class:'mu'},'目前沒有任何有空的日子'));
+ if(all.length)sum.append(h('div',{},h('span',{class:'ok'},'✅ 所有人都確定有空：'),all.map(dl).join('、')));
+ if(may.length){sum.append(h('div',{style:'margin-top:4px'},h('span',{style:'color:#c98a00'},'🟡 可能全員有空（有人未確定，需向對方確認）：')));may.forEach(x=>sum.append(h('div',{class:'mu'},`${dl(x)}　不確定是否有空：${x.maybe.map(nm).join('、')}`)))}
+ if(best.length){sum.append(h('div',{},h('span',{class:'no'},'沒有全員有空的日子。'),'最多人有空的日子：'));best.forEach(x=>sum.append(h('div',{class:'mu'},`${dl(x)}　確定有空 ${x.free.length} 人`+(x.maybe.length?`；不確定：${x.maybe.map(nm).join('、')}`:'')+`；無法出席：${x.out.map(nm).join('、')}`)))}
+ else if(part.length&&!all.length&&!may.length)sum.append(h('div',{class:'mu'},'目前沒有任何有空的日子'));
  const selPanel=sel?h('div',{class:'card'},h('div',{class:'row'},h('b',{},`多選模式：已選 ${sel.size} 天`),h('span',{class:'mu'},'點日期格加入／取消')),
   isAdmin()?h('div',{style:'margin:6px 0'},'為誰設定：',h('select',{onchange:e=>{selU=e.target.value}},Object.keys(accts).map(u=>{const o=h('option',{value:u},accts[u].name);if(u===(selU||me))o.selected=true;return o}))):null,
   h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'s on-ok',onclick:()=>sel.size&&applySel('free')},'設為有空'),h('button',{class:'s on-no',onclick:()=>sel.size&&applySel('busy')},'設為沒空'),h('button',{class:'s',onclick:()=>sel.size&&applySel(null)},'清除標記'),h('button',{class:'s',onclick:()=>{sel=new Set();render()}},'取消選取'))):null;
  const g=h('div',{class:'grid'},['日','一','二','三','四','五','六'].map(x=>h('div',{class:'dow'},x)));
  for(let i=0;i<first;i++)g.append(h('div'));
- for(let d=1;d<=dim;d++){const de=dayEnts(v.ym,d);const cls=['cell'];if(isPast(d))cls.push('past');if(off===0&&d===b.d)cls.push('today');if(mark.has(d))cls.push(all.length?'all':'best');if(sel&&sel.has(d))cls.push('sel');
+ for(let d=1;d<=dim;d++){const de=dayEnts(v.ym,d);const cls=['cell'];if(isPast(d))cls.push('past');if(off===0&&d===b.d)cls.push('today');if(all.some(x=>x.d===d))cls.push('all');else if(may.some(x=>x.d===d))cls.push('may');else if(best.some(x=>x.d===d))cls.push('best');if(sel&&sel.has(d))cls.push('sel');
   const bz=u=>de[u]&&de[u].s==='busy';const us=Object.keys(accts).filter(u=>de[u]&&de[u].s).sort((a,b)=>bz(b)-bz(a));const dots=h('div',{class:'dots'},us.slice(0,8).map(u=>avatar(accts[u],false,bz(u)?'busy':'free')),us.length>8?h('span',{class:'mu'},'+'+(us.length-8)):null);
   g.append(h('div',{class:cls.join(' '),onclick:()=>{if(sel){sel.has(d)?sel.delete(d):sel.add(d);render()}else{modal={t:'day',d};render()}}},h('div',{class:'n'},d),dots))}
- $app.replaceChildren(bar,nav,selPanel,sum,g,h('div',{class:'mu',style:'margin-top:8px'},'✓ 有空　✕ 沒空　（沒標記＝預設有空）　綠底＝全員有空　黃底＝最多人有空。空白未填：只標過「有空」的人視為沒空，其餘視為有空。點擊日期查看／編輯，或用「多選」批量設定。'+(REMOTE?'':'　⚠ 本機測試模式：資料只存在此裝置，尚未連接 Firebase。')));
+ $app.replaceChildren(bar,nav,selPanel,sum,g,h('div',{class:'mu',style:'margin-top:8px'},'✓ 有空　✕ 沒空　（沒標記＝預設有空）　綠底＝全員有空　黃底＝最多人有空。空白未填：只標過「有空」→視為沒空；只標過「沒空」或都沒標→視為有空；兩種都標過→不確定（🟡虛線框＝可能全員有空）。點擊日期查看／編輯，或用「多選」批量設定。'+(REMOTE?'':'　⚠ 本機測試模式：資料只存在此裝置，尚未連接 Firebase。')));
  if(modal)$app.append(modal.t==='day'?dayModal(v):modal.t==='profile'?profileModal():adminModal());
 }
 async function refresh(){if(REMOTE){try{const r=await fetch(REMOTE+'/.json');tree=(await r.json())||{};derive()}catch(e){}}render()}
@@ -100,7 +100,7 @@ function dayModal(v){
  const d=modal.d,de=dayEnts(v.ym,d);const box=[h('div',{class:'bar'},h('b',{},`${v.y}/${v.m+1}/${d}`),h('button',{class:'s',onclick:close},'關閉'))];
  const ids=Object.keys(accts).sort((a,b)=>(a===me?-1:b===me?1:0));
  ids.forEach(u=>{const a=accts[u],e=de[u],can=u===me||isAdmin();
-  const row=h('div',{class:'ur'},h('div',{class:'row'},avatar(a),h('b',{},a.name),e&&e.s?h('span',{class:e.s==='free'?'ok':'no'},e.s==='free'?'有空':'沒空'):h('span',{class:'mu'},'未填（視為'+(stOf(u,v.ym,e)==='free'?'有空':'沒空')+'）'),!can?h('span',{class:'mu'},e&&e.n?'　'+e.n:''):null));
+  const row=h('div',{class:'ur'},h('div',{class:'row'},avatar(a),h('b',{},a.name),e&&e.s?h('span',{class:e.s==='free'?'ok':'no'},e.s==='free'?'有空':'沒空'):h('span',{class:'mu'},'未填（視為'+({free:'有空',busy:'沒空',maybe:'不確定是否有空'})[stOf(u,v.ym,e)]+'）'),!can?h('span',{class:'mu'},e&&e.n?'　'+e.n:''):null));
   if(can){let s=e&&e.s||'';const inp=h('input',{type:'text',placeholder:'備註（選填）',maxlength:'80'});inp.value=e&&e.n||'';
    const bf=h('button',{class:'s',onclick:()=>{s='free';sync()}},'有空'),bb=h('button',{class:'s',onclick:()=>{s='busy';sync()}},'沒空');
    const sync=()=>{bf.className='s'+(s==='free'?' on-ok':'');bb.className='s'+(s==='busy'?' on-no':'')};sync();
